@@ -1,5 +1,77 @@
 {
   "name": "01 - Market Quotes Collector",
+  "settings": {
+    "timezone": "Asia/Kolkata",
+    "executionOrder": "v1"
+  },
+  "connections": {
+    "Normalize and Validate": {
+      "main": [
+        [
+          {
+            "node": "Insert Supabase Snapshots",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Upstox Quotes": {
+      "main": [
+        [
+          {
+            "node": "Normalize and Validate",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Configuration": {
+      "main": [
+        [
+          {
+            "node": "Fetch Upstox Quotes",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Every 5 Minutes IST": {
+      "main": [
+        [
+          {
+            "node": "NSE Market Status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "NSE Market Status": {
+      "main": [
+        [
+          {
+            "node": "Market Open?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Market Open?": {
+      "main": [
+        [
+          {
+            "node": "Configuration",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
   "nodes": [
     {
       "parameters": {
@@ -20,7 +92,7 @@
           ]
         }
       },
-      "id": "every-5-minutes-ist",
+      "id": "75212bba-3e67-4401-9a38-eeb73bcf9b89",
       "name": "Every 5 Minutes IST",
       "type": "n8n-nodes-base.scheduleTrigger",
       "typeVersion": 1.2,
@@ -55,61 +127,25 @@
         },
         "options": {}
       },
-      "id": "configuration",
+      "id": "3b3393dc-6184-48b8-a0b9-8ee1347bf954",
       "name": "Configuration",
       "type": "n8n-nodes-base.set",
       "typeVersion": 3.4,
       "position": [
-        220,
+        300,
         0
       ]
     },
     {
       "parameters": {
-        "url": "={{$json.upstox_base_url}}/v2/market-quote/quotes",
-        "sendQuery": true,
-        "queryParameters": {
-          "parameters": [
-            {
-              "name": "instrument_key",
-              "value": "={{$json.instrument_keys}}"
-            }
-          ]
-        },
-        "sendHeaders": true,
-        "headerParameters": {
-          "parameters": [
-            {
-              "name": "Accept",
-              "value": "application/json"
-            },
-            {
-              "name": "Authorization",
-              "value": "Bearer REPLACE_WITH_UPSTOX_ACCESS_TOKEN"
-            }
-          ]
-        },
-        "options": {}
+        "jsCode": "// Upstox full-quote response: data keyed \"EXCHANGE:Name\"; instrument_token uses \"EXCHANGE|Name\".\n// q.timestamp is just the request time; q.last_trade_time (epoch ms) is the real source time.\nconst SYMBOLS = {'NSE_INDEX|Nifty 50':'NIFTY','NSE_INDEX|Nifty Bank':'BANKNIFTY','BSE_INDEX|SENSEX':'SENSEX','NSE_INDEX|India VIX':'INDIAVIX'};\nconst teamId = $('Configuration').first().json.team_id;\nconst data = $input.first().json.data || {};\nconst num = v => (v == null || v === '' || isNaN(Number(v))) ? null : Number(v);\nconst now = Date.now();\nconst rows = Object.entries(data).map(([k, q]) => {\n  const key = q.instrument_token || k.replace(':', '|');\n  const last = num(q.last_price), chg = num(q.net_change);\n  const prev = last != null && chg != null ? last - chg : null;\n  const ts = q.last_trade_time ? Number(q.last_trade_time) : NaN;\n  const srcTs = Number.isFinite(ts) ? new Date(ts).toISOString() : null;\n  let status = 'valid';\n  if (last == null || last <= 0) status = 'invalid';\n  else if (!srcTs || now - ts > 15 * 60 * 1000) status = 'stale';\n  const o = q.ohlc || {};\n  return {\n    team_id: teamId, instrument_key: key, symbol: SYMBOLS[key] || q.symbol || key,\n    last_price: last, change_value: chg,\n    change_percent: prev > 0 ? Math.round(chg / prev * 1e6) / 1e4 : null,\n    open_price: num(o.open), high_price: num(o.high), low_price: num(o.low),\n    previous_close: prev != null ? Math.round(prev * 100) / 100 : null,\n    volume: q.volume == null ? null : Math.round(Number(q.volume)),\n    provider: 'upstox', data_status: status, source_timestamp: srcTs,\n    fetched_at: new Date(now).toISOString(), raw_payload: q\n  };\n});\nif (!rows.length) throw new Error('No quote rows returned. Check instrument keys and Upstox token.');\nreturn [{json: {rows}}];"
       },
-      "id": "fetch-upstox-ltp",
-      "name": "Fetch Upstox Quotes",
-      "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 4.2,
-      "position": [
-        460,
-        0
-      ]
-    },
-    {
-      "parameters": {
-        "jsCode": "// Upstox full-quote response: data keyed \"EXCHANGE:Name\"; instrument_token uses \"EXCHANGE|Name\".\nconst SYMBOLS = {'NSE_INDEX|Nifty 50':'NIFTY','NSE_INDEX|Nifty Bank':'BANKNIFTY','BSE_INDEX|SENSEX':'SENSEX','NSE_INDEX|India VIX':'INDIAVIX'};\nconst teamId = $('Configuration').first().json.team_id;\nconst data = $input.first().json.data || {};\nconst num = v => (v == null || v === '' || isNaN(Number(v))) ? null : Number(v);\nconst now = Date.now();\nconst rows = Object.entries(data).map(([k, q]) => {\n  const key = q.instrument_token || k.replace(':', '|');\n  const last = num(q.last_price), chg = num(q.net_change);\n  const prev = last != null && chg != null ? last - chg : null;\n  const ts = q.last_trade_time ? Number(q.last_trade_time) : NaN; // q.timestamp is only the request time\n  const srcTs = Number.isFinite(ts) ? new Date(ts).toISOString() : null;\n  let status = 'valid';\n  if (last == null || last <= 0) status = 'invalid';\n  else if (!srcTs || now - ts > 15 * 60 * 1000) status = 'stale';\n  const o = q.ohlc || {};\n  return {\n    team_id: teamId, instrument_key: key, symbol: SYMBOLS[key] || q.symbol || key,\n    last_price: last, change_value: chg,\n    change_percent: prev > 0 ? Math.round(chg / prev * 1e6) / 1e4 : null,\n    open_price: num(o.open), high_price: num(o.high), low_price: num(o.low),\n    previous_close: prev != null ? Math.round(prev * 100) / 100 : null,\n    volume: q.volume == null ? null : Math.round(Number(q.volume)),\n    provider: 'upstox', data_status: status, source_timestamp: srcTs,\n    fetched_at: new Date(now).toISOString(), raw_payload: q\n  };\n});\nif (!rows.length) throw new Error('No quote rows returned. Check instrument keys and Upstox token.');\nreturn [{json: {rows}}];"
-      },
-      "id": "normalize-and-validate",
+      "id": "4a0f0487-6dc3-4f52-993e-f2981aab7a8c",
       "name": "Normalize and Validate",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        700,
+        740,
         0
       ]
     },
@@ -117,17 +153,11 @@
       "parameters": {
         "method": "POST",
         "url": "https://REPLACE_PROJECT_REF.supabase.co/rest/v1/market_snapshots",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpCustomAuth",
         "sendHeaders": true,
         "headerParameters": {
           "parameters": [
-            {
-              "name": "apikey",
-              "value": "REPLACE_WITH_SUPABASE_SERVICE_ROLE_KEY"
-            },
-            {
-              "name": "Authorization",
-              "value": "Bearer REPLACE_WITH_SUPABASE_SERVICE_ROLE_KEY"
-            },
             {
               "name": "Content-Type",
               "value": "application/json"
@@ -141,73 +171,126 @@
         "sendBody": true,
         "contentType": "raw",
         "rawContentType": "application/json",
-        "body": "={{JSON.stringify($json.rows)}}",
+        "body": "={{ JSON.stringify($json.rows) }}",
         "options": {}
       },
-      "id": "insert-supabase-snapshots",
+      "id": "c87b493b-7f96-43d8-817f-a6d6a51028fa",
       "name": "Insert Supabase Snapshots",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
         960,
         0
-      ]
+      ],
+      "credentials": {
+        "httpCustomAuth": {
+          "name": "Custom Auth account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "url": "={{ $json.upstox_base_url }}/v2/market-quote/quotes",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpCustomAuth",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "instrument_key",
+              "value": "={{ $json.instrument_keys }}"
+            }
+          ]
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/json"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "10bc59e3-860b-40cc-acb8-e8e104f678df",
+      "name": "Fetch Upstox Quotes",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        520,
+        0
+      ],
+      "credentials": {
+        "httpCustomAuth": {
+          "name": "Custom Auth account"
+        }
+      }
+    },
+    {
+      "id": "8152e3fb-7788-46c1-a150-529fdb0fa35f",
+      "name": "NSE Market Status",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        112,
+        0
+      ],
+      "parameters": {
+        "url": "https://api.upstox.com/v2/market/status/NSE",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpCustomAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/json"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "credentials": {
+        "httpCustomAuth": {
+          "name": "Custom Auth account"
+        }
+      }
+    },
+    {
+      "id": "4dc228e4-023a-4e05-a653-d562306bc5cc",
+      "name": "Market Open?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        200,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "open",
+              "leftValue": "={{ $json.data.status }}",
+              "rightValue": "NORMAL_OPEN",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
     }
   ],
-  "connections": {
-    "Every 5 Minutes IST": {
-      "main": [
-        [
-          {
-            "node": "Configuration",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Configuration": {
-      "main": [
-        [
-          {
-            "node": "Fetch Upstox Quotes",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Normalize and Validate": {
-      "main": [
-        [
-          {
-            "node": "Insert Supabase Snapshots",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Fetch Upstox Quotes": {
-      "main": [
-        [
-          {
-            "node": "Normalize and Validate",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    }
-  },
   "active": false,
-  "settings": {
-    "executionOrder": "v1",
-    "timezone": "Asia/Kolkata"
-  },
-  "versionId": "00000000-0000-4000-8000-000000000001",
-  "meta": {
-    "templateCredsSetupCompleted": false
-  },
-  "tags": []
+  "pinData": {}
 }

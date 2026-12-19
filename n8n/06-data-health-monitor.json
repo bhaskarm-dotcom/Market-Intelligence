@@ -1,107 +1,10 @@
 {
   "name": "06 - Data Health Monitor",
-  "nodes": [
-    {
-      "parameters": {
-        "rule": {
-          "interval": [
-            {
-              "field": "cronExpression",
-              "expression": "*/10 9-15 * * 1-5"
-            }
-          ]
-        }
-      },
-      "id": "every-10-minutes-ist",
-      "name": "Every 10 Minutes IST",
-      "type": "n8n-nodes-base.scheduleTrigger",
-      "typeVersion": 1.2,
-      "position": [
-        0,
-        0
-      ]
-    },
-    {
-      "parameters": {
-        "assignments": {
-          "assignments": [
-            {
-              "id": "team",
-              "name": "team_id",
-              "value": "REPLACE_WITH_TEAM_UUID",
-              "type": "string"
-            },
-            {
-              "id": "sb",
-              "name": "supabase_url",
-              "value": "https://REPLACE_PROJECT_REF.supabase.co",
-              "type": "string"
-            }
-          ]
-        },
-        "options": {}
-      },
-      "id": "configuration",
-      "name": "Configuration",
-      "type": "n8n-nodes-base.set",
-      "typeVersion": 3.4,
-      "position": [
-        220,
-        0
-      ]
-    },
-    {
-      "parameters": {
-        "url": "={{$json.supabase_url}}/rest/v1/market_snapshots?select=fetched_at&team_id=eq.{{$json.team_id}}&order=fetched_at.desc&limit=1",
-        "sendHeaders": true,
-        "headerParameters": {
-          "parameters": [
-            {
-              "name": "apikey",
-              "value": "REPLACE_WITH_SUPABASE_SERVICE_ROLE_KEY"
-            },
-            {
-              "name": "Authorization",
-              "value": "Bearer REPLACE_WITH_SUPABASE_SERVICE_ROLE_KEY"
-            }
-          ]
-        }
-      },
-      "id": "check-latest-snapshot",
-      "name": "Check Latest Snapshot",
-      "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 4.2,
-      "position": [
-        460,
-        0
-      ]
-    },
-    {
-      "parameters": {
-        "jsCode": "const rows=$input.first().json;\nconst latest=Array.isArray(rows)&&rows[0]?.fetched_at ? new Date(rows[0].fetched_at) : null;\nconst age=latest ? (Date.now()-latest.getTime())/60000 : null;\nreturn [{json:{team_id:$('Configuration').first().json.team_id,health_status:age!==null&&age<=12?'healthy':'stale_or_missing',latest_snapshot:latest?.toISOString()??null,age_minutes:age}}];"
-      },
-      "id": "evaluate-freshness",
-      "name": "Evaluate Freshness",
-      "type": "n8n-nodes-base.code",
-      "typeVersion": 2,
-      "position": [
-        700,
-        0
-      ]
-    }
-  ],
+  "settings": {
+    "timezone": "Asia/Kolkata",
+    "executionOrder": "v1"
+  },
   "connections": {
-    "Every 10 Minutes IST": {
-      "main": [
-        [
-          {
-            "node": "Configuration",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
     "Configuration": {
       "main": [
         [
@@ -123,16 +26,191 @@
           }
         ]
       ]
+    },
+    "Every 10 Minutes IST": {
+      "main": [
+        [
+          {
+            "node": "NSE Market Status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "NSE Market Status": {
+      "main": [
+        [
+          {
+            "node": "Market Open?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Market Open?": {
+      "main": [
+        [
+          {
+            "node": "Configuration",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     }
   },
+  "nodes": [
+    {
+      "id": "a3d27f4c-53a3-4aec-85e9-3d43ba5976cb",
+      "name": "Every 10 Minutes IST",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "*/10 9-15 * * 1-5"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "040ef12d-cf1f-40a0-8f70-2ed8520a7f45",
+      "name": "Configuration",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        224,
+        0
+      ],
+      "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": [
+            {
+              "id": "team",
+              "name": "team_id",
+              "value": "REPLACE_WITH_TEAM_UUID",
+              "type": "string"
+            },
+            {
+              "id": "sb",
+              "name": "supabase_url",
+              "value": "https://REPLACE_PROJECT_REF.supabase.co",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "b828508c-1176-4f85-b1aa-a9a8d44c19fe",
+      "name": "Check Latest Snapshot",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        448,
+        0
+      ],
+      "parameters": {
+        "url": "={{ $json.supabase_url }}/rest/v1/market_snapshots?select=fetched_at&team_id=eq.{{ $json.team_id }}&order=fetched_at.desc&limit=1",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpCustomAuth",
+        "options": {}
+      },
+      "alwaysOutputData": true,
+      "credentials": {
+        "httpCustomAuth": {
+          "name": "Custom Auth account 2"
+        }
+      }
+    },
+    {
+      "id": "f912d853-bfd2-4439-b551-af31fae5f675",
+      "name": "Evaluate Freshness",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        672,
+        0
+      ],
+      "parameters": {
+        "jsCode": "// Supabase REST returns one item per row; an empty table yields no row (or an empty item).\nconst row=$input.first()?.json;\nconst latest=row?.fetched_at ? new Date(row.fetched_at) : null;\nconst age=latest ? (Date.now()-latest.getTime())/60000 : null;\nreturn [{json:{team_id:$('Configuration').first().json.team_id,health_status:age!==null&&age<=12?'healthy':'stale_or_missing',latest_snapshot:latest?.toISOString()??null,age_minutes:age}}];"
+      }
+    },
+    {
+      "id": "7dda6edc-8191-44fe-b014-42ee13fa0a7a",
+      "name": "NSE Market Status",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        60,
+        -140
+      ],
+      "parameters": {
+        "url": "https://api.upstox.com/v2/market/status/NSE",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpCustomAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/json"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "credentials": {
+        "httpCustomAuth": {
+          "name": "Custom Auth account"
+        }
+      }
+    },
+    {
+      "id": "a1ae735c-6755-47fe-a44c-921dd6f9acd5",
+      "name": "Market Open?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        200,
+        -140
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "open",
+              "leftValue": "={{ $json.data.status }}",
+              "rightValue": "NORMAL_OPEN",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    }
+  ],
   "active": false,
-  "settings": {
-    "executionOrder": "v1",
-    "timezone": "Asia/Kolkata"
-  },
-  "versionId": "00000000-0000-4000-8000-000000000001",
-  "meta": {
-    "templateCredsSetupCompleted": false
-  },
-  "tags": []
+  "pinData": {}
 }

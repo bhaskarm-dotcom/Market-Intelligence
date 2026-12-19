@@ -1,227 +1,10 @@
 {
   "name": "02 - Option Chain Collector",
-  "nodes": [
-    {
-      "parameters": {
-        "rule": {
-          "interval": [
-            {
-              "field": "cronExpression",
-              "expression": "0 15-55/5 9 * * 1-5"
-            },
-            {
-              "field": "cronExpression",
-              "expression": "0 */5 10-14 * * 1-5"
-            },
-            {
-              "field": "cronExpression",
-              "expression": "0 0-30/5 15 * * 1-5"
-            }
-          ]
-        }
-      },
-      "id": "schedule",
-      "name": "Schedule",
-      "type": "n8n-nodes-base.scheduleTrigger",
-      "typeVersion": 1.2,
-      "position": [
-        0,
-        0
-      ]
-    },
-    {
-      "parameters": {
-        "assignments": {
-          "assignments": [
-            {
-              "id": "team",
-              "name": "team_id",
-              "value": "REPLACE_WITH_TEAM_UUID",
-              "type": "string"
-            },
-            {
-              "id": "key",
-              "name": "underlying_key",
-              "value": "NSE_INDEX|Nifty 50",
-              "type": "string"
-            }
-          ]
-        },
-        "options": {}
-      },
-      "id": "configuration",
-      "name": "Configuration",
-      "type": "n8n-nodes-base.set",
-      "typeVersion": 3.4,
-      "position": [
-        160,
-        0
-      ]
-    },
-    {
-      "parameters": {
-        "url": "https://api.upstox.com/v2/option/chain",
-        "sendQuery": true,
-        "queryParameters": {
-          "parameters": [
-            {
-              "name": "instrument_key",
-              "value": "={{$json.underlying_key}}"
-            },
-            {
-              "name": "expiry_date",
-              "value": "={{$json.expiry_date}}"
-            }
-          ]
-        },
-        "sendHeaders": true,
-        "headerParameters": {
-          "parameters": [
-            {
-              "name": "Accept",
-              "value": "application/json"
-            },
-            {
-              "name": "Authorization",
-              "value": "Bearer REPLACE_WITH_UPSTOX_ACCESS_TOKEN"
-            }
-          ]
-        }
-      },
-      "id": "fetch-option-chain",
-      "name": "Fetch Option Chain",
-      "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 4.2,
-      "position": [
-        640,
-        0
-      ]
-    },
-    {
-      "parameters": {
-        "jsCode": "// Upstox option chain: data[] = {strike_price, pcr, underlying_spot_price, call_options|put_options: {market_data{ltp,volume,oi,prev_oi}, option_greeks{iv,delta}}}\nconst cfg = $('Pick Expiry').first().json;\nconst d = $input.first().json.data;\nif (!Array.isArray(d) || !d.length) throw new Error('Unexpected/empty option-chain response. Check token, underlying key and expiry.');\nconst num = v => (v == null || isNaN(Number(v))) ? null : Number(v);\nconst int = v => v == null || isNaN(Number(v)) ? null : Math.round(Number(v));\nconst fetched_at = new Date().toISOString();\nconst rows = d.filter(x => num(x.strike_price) != null).map(x => {\n  const c = x.call_options || {}, p = x.put_options || {};\n  const cm = c.market_data || {}, pm = p.market_data || {}, cg = c.option_greeks || {}, pg = p.option_greeks || {};\n  return {\n    team_id: cfg.team_id, underlying_key: cfg.underlying_key, underlying_symbol: 'NIFTY', expiry_date: cfg.expiry_date,\n    strike_price: num(x.strike_price),\n    call_ltp: num(cm.ltp), call_oi: int(cm.oi), call_prev_oi: int(cm.prev_oi), call_volume: int(cm.volume), call_iv: num(cg.iv), call_delta: num(cg.delta),\n    put_ltp: num(pm.ltp), put_oi: int(pm.oi), put_prev_oi: int(pm.prev_oi), put_volume: int(pm.volume), put_iv: num(pg.iv), put_delta: num(pg.delta),\n    underlying_spot: num(x.underlying_spot_price), pcr: null, max_pain: null, fetched_at, raw_payload: x\n  };\n});\nif (!rows.length) throw new Error('Option chain had no usable strikes.');\n// Chain-level PCR (total put OI / total call OI), repeated on every row. Per-strike PCR stays in raw_payload.\nconst sum = k => rows.reduce((s, r) => s + (r[k] || 0), 0);\nconst callOI = sum('call_oi');\nconst pcr = callOI > 0 ? Math.round(sum('put_oi') / callOI * 1e4) / 1e4 : null;\n// Max pain: strike minimising total option-writer payout at expiry.\nlet best = null, bestLoss = Infinity;\nfor (const k of rows) {\n  const loss = rows.reduce((s, r) => s + (r.call_oi || 0) * Math.max(k.strike_price - r.strike_price, 0) + (r.put_oi || 0) * Math.max(r.strike_price - k.strike_price, 0), 0);\n  if (loss < bestLoss) { bestLoss = loss; best = k.strike_price; }\n}\nrows.forEach(r => { r.pcr = pcr; r.max_pain = best; });\nreturn [{json: {rows}}];"
-      },
-      "id": "normalize-option-chain",
-      "name": "Normalize Option Chain",
-      "type": "n8n-nodes-base.code",
-      "typeVersion": 2,
-      "position": [
-        820,
-        0
-      ]
-    },
-    {
-      "parameters": {
-        "method": "POST",
-        "url": "https://REPLACE_PROJECT_REF.supabase.co/rest/v1/option_chain_snapshots",
-        "sendHeaders": true,
-        "headerParameters": {
-          "parameters": [
-            {
-              "name": "apikey",
-              "value": "REPLACE_WITH_SUPABASE_SERVICE_ROLE_KEY"
-            },
-            {
-              "name": "Authorization",
-              "value": "Bearer REPLACE_WITH_SUPABASE_SERVICE_ROLE_KEY"
-            },
-            {
-              "name": "Content-Type",
-              "value": "application/json"
-            },
-            {
-              "name": "Prefer",
-              "value": "return=minimal"
-            }
-          ]
-        },
-        "sendBody": true,
-        "contentType": "raw",
-        "rawContentType": "application/json",
-        "body": "={{JSON.stringify($json.rows)}}"
-      },
-      "id": "insert-option-rows",
-      "name": "Insert Option Rows",
-      "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 4.2,
-      "position": [
-        1000,
-        0
-      ]
-    },
-    {
-      "parameters": {
-        "url": "https://api.upstox.com/v2/option/contract",
-        "sendQuery": true,
-        "queryParameters": {
-          "parameters": [
-            {
-              "name": "instrument_key",
-              "value": "={{$json.underlying_key}}"
-            }
-          ]
-        },
-        "sendHeaders": true,
-        "headerParameters": {
-          "parameters": [
-            {
-              "name": "Accept",
-              "value": "application/json"
-            },
-            {
-              "name": "Authorization",
-              "value": "Bearer REPLACE_WITH_UPSTOX_ACCESS_TOKEN"
-            }
-          ]
-        },
-        "options": {}
-      },
-      "id": "fetch-contracts",
-      "name": "Fetch Contracts",
-      "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 4.2,
-      "position": [
-        320,
-        0
-      ]
-    },
-    {
-      "parameters": {
-        "jsCode": "// Nearest upcoming expiry (IST) from the live contract list; avoids a hand-maintained date.\nconst today = new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 10);\nconst list = $input.first().json.data;\nif (!Array.isArray(list)) throw new Error('Unexpected option-contract response.');\nconst expiries = [...new Set(list.map(c => c.expiry).filter(e => e && e >= today))].sort();\nif (!expiries.length) throw new Error('No upcoming expiry found for ' + $('Configuration').first().json.underlying_key);\nreturn [{json: {...$('Configuration').first().json, expiry_date: expiries[0]}}];"
-      },
-      "id": "pick-expiry",
-      "name": "Pick Expiry",
-      "type": "n8n-nodes-base.code",
-      "typeVersion": 2,
-      "position": [
-        480,
-        0
-      ]
-    }
-  ],
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Kolkata"
+  },
   "connections": {
-    "Schedule": {
-      "main": [
-        [
-          {
-            "node": "Configuration",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Configuration": {
-      "main": [
-        [
-          {
-            "node": "Fetch Contracts",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
     "Fetch Option Chain": {
       "main": [
         [
@@ -265,16 +48,337 @@
           }
         ]
       ]
+    },
+    "Schedule": {
+      "main": [
+        [
+          {
+            "node": "NSE Market Status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "NSE Market Status": {
+      "main": [
+        [
+          {
+            "node": "Market Open?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Market Open?": {
+      "main": [
+        [
+          {
+            "node": "Configuration",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Configuration": {
+      "main": [
+        [
+          {
+            "node": "Underlyings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Underlyings": {
+      "main": [
+        [
+          {
+            "node": "Fetch Contracts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     }
   },
+  "nodes": [
+    {
+      "id": "6b2d8bf7-1af9-478b-b5ca-12316e9a3a5f",
+      "name": "Schedule",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        -80,
+        0
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 15-55/5 9 * * 1-5"
+            },
+            {
+              "field": "cronExpression",
+              "expression": "0 */5 10-14 * * 1-5"
+            },
+            {
+              "field": "cronExpression",
+              "expression": "0 0-30/5 15 * * 1-5"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "8b872d0a-f569-4d41-b5ec-bc02a3feb1f7",
+      "name": "Configuration",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        400,
+        0
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "team",
+              "name": "team_id",
+              "value": "REPLACE_WITH_TEAM_UUID",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "ae10c4c6-4625-4b75-8e01-1cb99e3815f0",
+      "name": "Fetch Option Chain",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        960,
+        0
+      ],
+      "parameters": {
+        "url": "https://api.upstox.com/v2/option/chain",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "instrument_key",
+              "value": "={{$json.underlying_key}}"
+            },
+            {
+              "name": "expiry_date",
+              "value": "={{$json.expiry_date}}"
+            }
+          ]
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/json"
+            }
+          ]
+        },
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpCustomAuth"
+      },
+      "credentials": {
+        "httpCustomAuth": {
+          "name": "Custom Auth account"
+        }
+      }
+    },
+    {
+      "id": "89c0fa55-8f6d-4a6d-849d-4752b3cdbb18",
+      "name": "Normalize Option Chain",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1140,
+        0
+      ],
+      "parameters": {
+        "jsCode": "// Upstox option chain: data[] = {strike_price, pcr, underlying_spot_price, call_options|put_options: {market_data{ltp,volume,oi,prev_oi}, option_greeks{iv,delta}}}\n// Input has one item per index (same order as Pick Expiry). Output: one item with all rows, for a single insert.\nconst cfgs = $('Pick Expiry').all();\nconst num = v => (v == null || isNaN(Number(v))) ? null : Number(v);\nconst int = v => v == null || isNaN(Number(v)) ? null : Math.round(Number(v));\nconst fetched_at = new Date().toISOString();\nconst all = [];\n$input.all().forEach((it, i) => {\n  const cfg = cfgs[i].json;\n  const d = it.json.data;\n  if (!Array.isArray(d) || !d.length) throw new Error('Unexpected/empty option-chain response for ' + cfg.underlying_symbol + '. Check token and expiry.');\n  const rows = d.filter(x => num(x.strike_price) != null).map(x => {\n    const c = x.call_options || {}, p = x.put_options || {};\n    const cm = c.market_data || {}, pm = p.market_data || {}, cg = c.option_greeks || {}, pg = p.option_greeks || {};\n    return {\n      team_id: cfg.team_id, underlying_key: cfg.underlying_key, underlying_symbol: cfg.underlying_symbol, expiry_date: cfg.expiry_date,\n      strike_price: num(x.strike_price),\n      call_ltp: num(cm.ltp), call_oi: int(cm.oi), call_prev_oi: int(cm.prev_oi), call_volume: int(cm.volume), call_iv: num(cg.iv), call_delta: num(cg.delta),\n      put_ltp: num(pm.ltp), put_oi: int(pm.oi), put_prev_oi: int(pm.prev_oi), put_volume: int(pm.volume), put_iv: num(pg.iv), put_delta: num(pg.delta),\n      underlying_spot: num(x.underlying_spot_price), pcr: null, max_pain: null, fetched_at, raw_payload: x\n    };\n  });\n  if (!rows.length) throw new Error('Option chain had no usable strikes for ' + cfg.underlying_symbol);\n  // Chain-level PCR (total put OI / total call OI), repeated on every row of this index. Per-strike PCR stays in raw_payload.\n  const sum = k => rows.reduce((s, r) => s + (r[k] || 0), 0);\n  const callOI = sum('call_oi');\n  const pcr = callOI > 0 ? Math.round(sum('put_oi') / callOI * 1e4) / 1e4 : null;\n  // Max pain: strike minimising total option-writer payout at expiry.\n  let best = null, bestLoss = Infinity;\n  for (const k of rows) {\n    const loss = rows.reduce((s, r) => s + (r.call_oi || 0) * Math.max(k.strike_price - r.strike_price, 0) + (r.put_oi || 0) * Math.max(r.strike_price - k.strike_price, 0), 0);\n    if (loss < bestLoss) { bestLoss = loss; best = k.strike_price; }\n  }\n  rows.forEach(r => { r.pcr = pcr; r.max_pain = best; });\n  all.push(...rows);\n});\nreturn [{json: {rows: all}}];"
+      }
+    },
+    {
+      "id": "7a7830a4-0728-454e-9752-6067cbbeef6e",
+      "name": "Insert Option Rows",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1320,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://REPLACE_PROJECT_REF.supabase.co/rest/v1/option_chain_snapshots",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "name": "Prefer",
+              "value": "return=minimal"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={{JSON.stringify($json.rows)}}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpCustomAuth"
+      },
+      "credentials": {
+        "httpCustomAuth": {
+          "name": "Custom Auth account 2"
+        }
+      }
+    },
+    {
+      "id": "76d8422c-b051-456e-a843-da4578bdd187",
+      "name": "Fetch Contracts",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        640,
+        0
+      ],
+      "parameters": {
+        "url": "https://api.upstox.com/v2/option/contract",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "instrument_key",
+              "value": "={{$json.underlying_key}}"
+            }
+          ]
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/json"
+            }
+          ]
+        },
+        "options": {},
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpCustomAuth"
+      },
+      "credentials": {
+        "httpCustomAuth": {
+          "name": "Custom Auth account"
+        }
+      }
+    },
+    {
+      "id": "c66e5ba1-013a-4cd4-9119-2b0e90f25d09",
+      "name": "Pick Expiry",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        800,
+        0
+      ],
+      "parameters": {
+        "jsCode": "// Nearest upcoming expiry (IST) per index, from the live contract list; avoids a hand-maintained date.\nconst today = new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 10);\nconst cfgs = $('Underlyings').all();\nreturn $input.all().map((it, i) => {\n  const cfg = cfgs[i].json;\n  const list = it.json.data;\n  if (!Array.isArray(list)) throw new Error('Unexpected option-contract response for ' + cfg.underlying_symbol);\n  const expiries = [...new Set(list.map(c => c.expiry).filter(e => e && e >= today))].sort();\n  if (!expiries.length) throw new Error('No upcoming expiry found for ' + cfg.underlying_symbol);\n  return {json: {...cfg, expiry_date: expiries[0]}};\n});"
+      }
+    },
+    {
+      "id": "b8e4aea0-7a22-4b03-a922-87b5f0ec524a",
+      "name": "NSE Market Status",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        80,
+        -120
+      ],
+      "parameters": {
+        "url": "https://api.upstox.com/v2/market/status/NSE",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpCustomAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/json"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "credentials": {
+        "httpCustomAuth": {
+          "name": "Custom Auth account"
+        }
+      }
+    },
+    {
+      "id": "126e872c-490f-4fcc-ab8f-04cd742c633c",
+      "name": "Market Open?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        240,
+        -120
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "open",
+              "leftValue": "={{ $json.data.status }}",
+              "rightValue": "NORMAL_OPEN",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "be16bd1e-cdb9-4a8e-b08d-40ac268c59cd",
+      "name": "Underlyings",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        480,
+        0
+      ],
+      "parameters": {
+        "jsCode": "// One item per index. Expiry is detected per index later (Nifty weekly, Bank Nifty monthly, Sensex weekly on BSE).\nconst team_id = $('Configuration').first().json.team_id;\nreturn [\n  {json: {team_id, underlying_key: 'NSE_INDEX|Nifty 50', underlying_symbol: 'NIFTY'}},\n  {json: {team_id, underlying_key: 'NSE_INDEX|Nifty Bank', underlying_symbol: 'BANKNIFTY'}},\n  {json: {team_id, underlying_key: 'BSE_INDEX|SENSEX', underlying_symbol: 'SENSEX'}}\n];"
+      }
+    }
+  ],
   "active": false,
-  "settings": {
-    "executionOrder": "v1",
-    "timezone": "Asia/Kolkata"
-  },
-  "versionId": "00000000-0000-4000-8000-000000000001",
-  "meta": {
-    "templateCredsSetupCompleted": false
-  },
-  "tags": []
+  "pinData": {}
 }

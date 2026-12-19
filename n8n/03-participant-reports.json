@@ -1,113 +1,9 @@
 {
   "name": "03 - Participant Reports Adapter",
-  "nodes": [
-    {
-      "parameters": {},
-      "id": "run-manually",
-      "name": "Run Manually",
-      "type": "n8n-nodes-base.manualTrigger",
-      "typeVersion": 1,
-      "position": [
-        0,
-        0
-      ]
-    },
-    {
-      "parameters": {
-        "assignments": {
-          "assignments": [
-            {
-              "id": "team",
-              "name": "team_id",
-              "value": "REPLACE_WITH_TEAM_UUID",
-              "type": "string"
-            },
-            {
-              "id": "source",
-              "name": "report_source_url",
-              "value": "REPLACE_WITH_OFFICIAL_OR_LICENSED_REPORT_ENDPOINT",
-              "type": "string"
-            }
-          ]
-        },
-        "options": {}
-      },
-      "id": "configuration",
-      "name": "Configuration",
-      "type": "n8n-nodes-base.set",
-      "typeVersion": 3.4,
-      "position": [
-        220,
-        0
-      ]
-    },
-    {
-      "parameters": {
-        "url": "={{$json.report_source_url}}",
-        "options": {}
-      },
-      "id": "fetch-latest-report",
-      "name": "Fetch Latest Report",
-      "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 4.2,
-      "position": [
-        460,
-        0
-      ]
-    },
-    {
-      "parameters": {
-        "jsCode": "// Do not scrape or ingest unverified participant data. Map only an official/licensed source.\nconst r=$input.first().json;\nif (!r.report_date || !Array.isArray(r.rows)) throw new Error('Expected { report_date, rows } from configured official report adapter.');\nreturn r.rows.map(x=>({json:{team_id:$('Configuration').first().json.team_id, report_type:x.report_type, segment:x.segment ?? null, participant_category:x.participant_category ?? null, instrument_category:x.instrument_category ?? null, long_contracts:x.long_contracts ?? null, short_contracts:x.short_contracts ?? null, net_contracts:x.net_contracts ?? null, report_date:r.report_date, source:r.source ?? 'configured_official_source', freshness_status:'published_report', raw_payload:x}}));"
-      },
-      "id": "validate-report",
-      "name": "Validate Report",
-      "type": "n8n-nodes-base.code",
-      "typeVersion": 2,
-      "position": [
-        700,
-        0
-      ]
-    },
-    {
-      "parameters": {
-        "method": "POST",
-        "url": "https://REPLACE_PROJECT_REF.supabase.co/rest/v1/participant_reports",
-        "sendHeaders": true,
-        "headerParameters": {
-          "parameters": [
-            {
-              "name": "apikey",
-              "value": "REPLACE_WITH_SUPABASE_SERVICE_ROLE_KEY"
-            },
-            {
-              "name": "Authorization",
-              "value": "Bearer REPLACE_WITH_SUPABASE_SERVICE_ROLE_KEY"
-            },
-            {
-              "name": "Content-Type",
-              "value": "application/json"
-            },
-            {
-              "name": "Prefer",
-              "value": "resolution=merge-duplicates,return=minimal"
-            }
-          ]
-        },
-        "sendBody": true,
-        "contentType": "raw",
-        "rawContentType": "application/json",
-        "body": "={{JSON.stringify($json)}}"
-      },
-      "id": "insert-participant-reports",
-      "name": "Insert Participant Reports",
-      "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 4.2,
-      "position": [
-        960,
-        0
-      ]
-    }
-  ],
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Kolkata"
+  },
   "connections": {
     "Run Manually": {
       "main": [
@@ -154,14 +50,113 @@
       ]
     }
   },
+  "nodes": [
+    {
+      "id": "cf9982dc-3d93-4514-af01-fc132449ece5",
+      "name": "Run Manually",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "edaf7efa-a470-4764-96e7-63e2984baadb",
+      "name": "Configuration",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        220,
+        0
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "team",
+              "name": "team_id",
+              "value": "REPLACE_WITH_TEAM_UUID",
+              "type": "string"
+            },
+            {
+              "id": "source",
+              "name": "report_source_url",
+              "value": "REPLACE_WITH_OFFICIAL_OR_LICENSED_REPORT_ENDPOINT",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "15d24652-b64a-4bd8-80e1-0ebc7f10d3b0",
+      "name": "Fetch Latest Report",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        460,
+        0
+      ],
+      "parameters": {
+        "url": "={{$json.report_source_url}}",
+        "options": {}
+      }
+    },
+    {
+      "id": "2e52ee45-69bc-424b-a55e-67e93c8bb4cb",
+      "name": "Validate Report",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        700,
+        0
+      ],
+      "parameters": {
+        "jsCode": "// Do not scrape or ingest unverified participant data. Map only an official/licensed source.\nconst r=$input.first().json;\nif (!r.report_date || !Array.isArray(r.rows)) throw new Error('Expected { report_date, rows } from configured official report adapter.');\nreturn r.rows.map(x=>({json:{team_id:$('Configuration').first().json.team_id, report_type:x.report_type, segment:x.segment ?? null, participant_category:x.participant_category ?? null, instrument_category:x.instrument_category ?? null, long_contracts:x.long_contracts ?? null, short_contracts:x.short_contracts ?? null, net_contracts:x.net_contracts ?? null, report_date:r.report_date, source:r.source ?? 'configured_official_source', freshness_status:'published_report', raw_payload:x}}));"
+      }
+    },
+    {
+      "id": "a64c7702-295f-40ed-bd7c-29a7e87d6861",
+      "name": "Insert Participant Reports",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        960,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://REPLACE_PROJECT_REF.supabase.co/rest/v1/participant_reports",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "name": "Prefer",
+              "value": "resolution=merge-duplicates,return=minimal"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={{JSON.stringify($json)}}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpCustomAuth"
+      },
+      "credentials": {
+        "httpCustomAuth": {
+          "name": "Custom Auth account 2"
+        }
+      }
+    }
+  ],
   "active": false,
-  "settings": {
-    "executionOrder": "v1",
-    "timezone": "Asia/Kolkata"
-  },
-  "versionId": "00000000-0000-4000-8000-000000000001",
-  "meta": {
-    "templateCredsSetupCompleted": false
-  },
-  "tags": []
+  "pinData": {}
 }
