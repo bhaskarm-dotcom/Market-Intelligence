@@ -1,0 +1,194 @@
+{
+  "name": "07 - Index Daily Candles",
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Kolkata"
+  },
+  "connections": {
+    "After Close 16:00 IST": {
+      "main": [
+        [
+          {
+            "node": "Instruments",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run Manually": {
+      "main": [
+        [
+          {
+            "node": "Instruments",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Instruments": {
+      "main": [
+        [
+          {
+            "node": "Fetch Daily Candles",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Daily Candles": {
+      "main": [
+        [
+          {
+            "node": "Map Candles",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Map Candles": {
+      "main": [
+        [
+          {
+            "node": "Upsert Candles",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "nodes": [
+    {
+      "id": "8254ae3c-486b-44e5-8082-dffb173ae2e4",
+      "name": "After Close 16:00 IST",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        -100
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 0 16 * * 1-5"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "977ac5be-2b2e-4e81-ae59-71ecec619899",
+      "name": "Run Manually",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        100
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "965c91b6-cfca-445b-9892-3cfb567082b0",
+      "name": "Instruments",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        0
+      ],
+      "parameters": {
+        "jsCode": "// Last 14 calendar days (IST) of daily candles per index; re-runs are safe (upsert on team/symbol/date).\nconst team_id = 'REPLACE_WITH_TEAM_UUID';\nconst ist = ms => new Date(ms + 5.5 * 3600e3).toISOString().slice(0, 10);\nconst to_date = ist(Date.now()), from_date = ist(Date.now() - 14 * 86400e3);\nconst list = [['NIFTY','NSE_INDEX|Nifty 50'],['BANKNIFTY','NSE_INDEX|Nifty Bank'],['SENSEX','BSE_INDEX|SENSEX'],['INDIAVIX','NSE_INDEX|India VIX']];\nreturn list.map(([symbol, instrument_key]) => ({json: {team_id, symbol, instrument_key, from_date, to_date}}));"
+      }
+    },
+    {
+      "id": "649e5486-f346-4140-a519-f8b2cad8edc1",
+      "name": "Fetch Daily Candles",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        480,
+        0
+      ],
+      "parameters": {
+        "url": "={{ 'https://api.upstox.com/v2/historical-candle/' + encodeURIComponent($json.instrument_key) + '/day/' + $json.to_date + '/' + $json.from_date }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpCustomAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/json"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "credentials": {
+        "httpCustomAuth": {
+          "name": "Custom Auth account"
+        }
+      }
+    },
+    {
+      "id": "c1408d15-34df-48cb-b31f-d4eeb2b219cb",
+      "name": "Map Candles",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        720,
+        0
+      ],
+      "parameters": {
+        "jsCode": "// Upstox candle = [timestamp, open, high, low, close, volume, oi]; timestamp like 2026-12-19T00:00:00+05:30\nconst meta = $('Instruments').all();\nconst num = v => (v == null || isNaN(Number(v))) ? null : Number(v);\nconst rows = [];\n$input.all().forEach((it, i) => {\n  const m = meta[i].json;\n  const candles = it.json.data && it.json.data.candles;\n  if (!Array.isArray(candles)) throw new Error('Unexpected candle response for ' + m.symbol);\n  candles.forEach(c => rows.push({\n    team_id: m.team_id, symbol: m.symbol, instrument_key: m.instrument_key,\n    trade_date: String(c[0]).slice(0, 10),\n    open_price: num(c[1]), high_price: num(c[2]), low_price: num(c[3]), close_price: num(c[4]),\n    volume: c[5] == null ? null : Math.round(Number(c[5])), provider: 'upstox'\n  }));\n});\nif (!rows.length) throw new Error('No candles returned. Check token and date range.');\nreturn [{json: {rows}}];"
+      }
+    },
+    {
+      "id": "ebdd3ad4-cc97-48a2-ac51-c764dcefcaee",
+      "name": "Upsert Candles",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        960,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://REPLACE_PROJECT_REF.supabase.co/rest/v1/index_daily_candles?on_conflict=team_id,symbol,trade_date",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpCustomAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "name": "Prefer",
+              "value": "resolution=merge-duplicates,return=minimal"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={{ JSON.stringify($json.rows) }}",
+        "options": {}
+      },
+      "credentials": {
+        "httpCustomAuth": {
+          "name": "Custom Auth account 2"
+        }
+      }
+    }
+  ],
+  "active": false,
+  "pinData": {}
+}

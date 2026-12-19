@@ -1,0 +1,496 @@
+{
+  "name": "08 - Weekly Options vs Macro Analysis",
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Kolkata"
+  },
+  "connections": {
+    "Run Manually": {
+      "main": [
+        [
+          {
+            "node": "Fetch MCX Master",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Params": {
+      "main": [
+        [
+          {
+            "node": "Fetch Nifty Candles",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Nifty Candles": {
+      "main": [
+        [
+          {
+            "node": "Fetch VIX Candles",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Contracts": {
+      "main": [
+        [
+          {
+            "node": "Pick Contracts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pick Contracts": {
+      "main": [
+        [
+          {
+            "node": "Fetch Option Candles",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Option Candles": {
+      "main": [
+        [
+          {
+            "node": "Build Analysis",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch MCX Master": {
+      "main": [
+        [
+          {
+            "node": "Decompress",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Decompress": {
+      "main": [
+        [
+          {
+            "node": "Parse Master",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Master": {
+      "main": [
+        [
+          {
+            "node": "Params",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch VIX Candles": {
+      "main": [
+        [
+          {
+            "node": "Fetch Crude Candles",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Crude Candles": {
+      "main": [
+        [
+          {
+            "node": "Fetch Contracts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Analysis": {
+      "main": [
+        [
+          {
+            "node": "To Rows",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "To Rows": {
+      "main": [
+        [
+          {
+            "node": "Upsert Weekly Analysis",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Saturday 10:00 IST": {
+      "main": [
+        [
+          {
+            "node": "Fetch MCX Master",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "nodes": [
+    {
+      "id": "8f4aeef3-c1c8-41aa-b31f-66c016eb5bc5",
+      "name": "Run Manually",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        -660,
+        0
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "ab0067ab-9d9c-47f7-afbc-3ec250757c1b",
+      "name": "Params",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        0
+      ],
+      "parameters": {
+        "jsCode": "// Most recent Friday (IST) = end of the week to analyse; start = 7 days earlier so the prior close is included.\nconst ist = new Date(Date.now() + 5.5 * 3600e3);\nconst d = new Date(Date.UTC(ist.getUTCFullYear(), ist.getUTCMonth(), ist.getUTCDate()));\nwhile (d.getUTCDay() !== 5) d.setUTCDate(d.getUTCDate() - 1);\nconst to_date = d.toISOString().slice(0, 10);\nd.setUTCDate(d.getUTCDate() - 7);\nconst from_date = d.toISOString().slice(0, 10);\nreturn [{json: {from_date, to_date, today: ist.toISOString().slice(0, 10)}}];"
+      }
+    },
+    {
+      "id": "84a62380-bf04-4b67-a01b-893ba6ce390f",
+      "name": "Fetch Nifty Candles",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        440,
+        0
+      ],
+      "parameters": {
+        "url": "={{ 'https://api.upstox.com/v2/historical-candle/' + encodeURIComponent('NSE_INDEX|Nifty 50') + '/day/' + $json.to_date + '/' + $json.from_date }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpCustomAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/json"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "credentials": {
+        "httpCustomAuth": {
+          "name": "Custom Auth account"
+        }
+      }
+    },
+    {
+      "id": "6a15e256-e3b3-4ba2-8af3-f7daf3461cd4",
+      "name": "Fetch VIX Candles",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        660,
+        0
+      ],
+      "parameters": {
+        "url": "={{ 'https://api.upstox.com/v2/historical-candle/' + encodeURIComponent('NSE_INDEX|India VIX') + '/day/' + $('Params').first().json.to_date + '/' + $('Params').first().json.from_date }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpCustomAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/json"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "credentials": {
+        "httpCustomAuth": {
+          "name": "Custom Auth account"
+        }
+      }
+    },
+    {
+      "id": "41c37750-cf5c-49fc-96e1-288bfe80a139",
+      "name": "Fetch Contracts",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        880,
+        0
+      ],
+      "parameters": {
+        "url": "https://api.upstox.com/v2/option/contract",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "instrument_key",
+              "value": "NSE_INDEX|Nifty 50"
+            }
+          ]
+        },
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpCustomAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/json"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "credentials": {
+        "httpCustomAuth": {
+          "name": "Custom Auth account"
+        }
+      }
+    },
+    {
+      "id": "e321aa8c-5739-49a3-9926-c7a11a973202",
+      "name": "Pick Contracts",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1100,
+        0
+      ],
+      "parameters": {
+        "jsCode": "// Nearest expiry still listed + ATM, ATM-100, ATM+100 calls and puts, ATM taken from the week's first open.\nconst p = $('Params').first().json;\nconst candles = $('Fetch Nifty Candles').first().json.data.candles.slice().sort((a, b) => a[0].localeCompare(b[0]));\nconst weekFirst = candles.find(c => c[0].slice(0, 10) > p.from_date);\nconst atm = Math.round(weekFirst[1] / 50) * 50;\nconst list = $input.first().json.data;\nconst expiry = [...new Set(list.map(c => c.expiry).filter(e => e && e >= p.today))].sort()[0];\nconst want = [atm - 100, atm, atm + 100];\nconst out = list.filter(c => c.expiry === expiry && want.includes(Number(c.strike_price)) && (c.instrument_type === 'CE' || c.instrument_type === 'PE'))\n  .map(c => ({json: {instrument_key: c.instrument_key, type: c.instrument_type, strike: Number(c.strike_price), expiry, atm, trading_symbol: c.trading_symbol}}));\nif (!out.length) throw new Error('No contracts matched. Sample: ' + JSON.stringify(list[0]));\nreturn out;"
+      }
+    },
+    {
+      "id": "b5c77a57-43ee-44b4-92fe-81611cd801d4",
+      "name": "Fetch Option Candles",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1320,
+        0
+      ],
+      "parameters": {
+        "url": "={{ 'https://api.upstox.com/v2/historical-candle/' + encodeURIComponent($json.instrument_key) + '/day/' + $('Params').first().json.to_date + '/' + $('Params').first().json.from_date }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpCustomAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/json"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "credentials": {
+        "httpCustomAuth": {
+          "name": "Custom Auth account"
+        }
+      }
+    },
+    {
+      "id": "79baef9a-94e6-4af7-8edd-88d68e4c74c0",
+      "name": "Build Analysis",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1540,
+        0
+      ],
+      "parameters": {
+        "jsCode": "// Per trading day: Nifty / VIX / crude-mini % change vs previous close, and each option's % change in premium.\n// Descriptive history only: premium moves mix direction (delta), time decay (theta) and volatility (vega).\nconst byDate = r => Object.fromEntries((r.json.data.candles || []).map(c => [c[0].slice(0, 10), {o: c[1], h: c[2], l: c[3], c: c[4]}]));\nconst nifty = byDate($('Fetch Nifty Candles').first()), vix = byDate($('Fetch VIX Candles').first()), crude = byDate($('Fetch Crude Candles').first());\nconst meta = $('Pick Contracts').all().map(i => i.json);\nconst opts = $input.all().map((it, i) => ({m: meta[i], d: byDate(it)}));\nconst dates = Object.keys(nifty).sort();\nconst pct = (series, i) => { const a = series[dates[i - 1]], b = series[dates[i]]; return a && b && a.c ? Math.round((b.c - a.c) / a.c * 1e4) / 100 : null; };\nconst out = dates.slice(1).map((d, k) => { const i = k + 1; const row = {date: d, nifty_close: nifty[d].c, nifty_pct: pct(nifty, i), vix_close: vix[d] && vix[d].c, vix_pct: pct(vix, i), crude_close: crude[d] && crude[d].c, crude_pct: pct(crude, i)};\n  opts.forEach(o => { row[o.m.type + '_' + o.m.strike + '_close'] = o.d[d] ? o.d[d].c : null; row[o.m.type + '_' + o.m.strike + '_pct'] = pct(o.d, i); }); return row; });\nreturn [{json: {expiry: meta[0].expiry, atm: meta[0].atm, crude: $('Parse Master').first().json.crude_symbol, contracts: meta.map(m => m.trading_symbol), days: out}}];"
+      }
+    },
+    {
+      "id": "db575a67-7127-4b59-b9c9-49bf103cf343",
+      "name": "Fetch MCX Master",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -440,
+        0
+      ],
+      "parameters": {
+        "url": "https://assets.upstox.com/market-quote/instruments/exchange/MCX.json.gz",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "file"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "b164c2d5-72c0-4486-b26c-b4bed1c298ae",
+      "name": "Decompress",
+      "type": "n8n-nodes-base.compression",
+      "typeVersion": 1.1,
+      "position": [
+        -220,
+        0
+      ],
+      "parameters": {
+        "operation": "decompress",
+        "binaryPropertyName": "data",
+        "outputPrefix": "file_"
+      }
+    },
+    {
+      "id": "a56fea5c-1bee-475b-ae33-b484d1ae537d",
+      "name": "Parse Master",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "jsCode": "// Nearest CRUDEOILM (crude oil mini) future with at least a week to expiry, from the decompressed MCX instrument list.\nconst buf = await this.helpers.getBinaryDataBuffer(0, 'file_0');\nconst all = JSON.parse(buf.toString('utf8'));\nconst min = new Date(Date.now() + 7 * 86400e3).toISOString().slice(0, 10);\nconst fut = all.filter(i => i.instrument_type === 'FUT' && /^CRUDEOILM/.test(i.trading_symbol || i.underlying_symbol || '')).map(i => ({key: i.instrument_key, symbol: i.trading_symbol, expiry: new Date(i.expiry).toISOString().slice(0, 10)})).filter(f => f.expiry >= min).sort((a, b) => a.expiry.localeCompare(b.expiry));\nif (!fut.length) throw new Error('No CRUDEOILM future found in MCX master');\nreturn [{json: {crude_key: fut[0].key, crude_symbol: fut[0].symbol}}];"
+      }
+    },
+    {
+      "id": "c0634af6-ba7e-404a-b921-cf965285062e",
+      "name": "Fetch Crude Candles",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        770,
+        0
+      ],
+      "parameters": {
+        "url": "={{ 'https://api.upstox.com/v2/historical-candle/' + encodeURIComponent($('Parse Master').first().json.crude_key) + '/day/' + $('Params').first().json.to_date + '/' + $('Params').first().json.from_date }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpCustomAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/json"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "credentials": {
+        "httpCustomAuth": {
+          "name": "Custom Auth account"
+        }
+      }
+    },
+    {
+      "id": "69627bed-053c-4c42-8ceb-ec57842b1b57",
+      "name": "To Rows",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1760,
+        0
+      ],
+      "parameters": {
+        "jsCode": "// One row per trading day: macro moves + option legs (type, strike, close, % change vs previous close).\nconst a = $input.first().json;\nconst team_id = 'REPLACE_WITH_TEAM_UUID';\nconst rows = a.days.map(d => {\n  const legs = [];\n  for (const k of Object.keys(d)) {\n    const m = k.match(/^(CE|PE)_(\\d+)_pct$/);\n    if (m) legs.push({type: m[1], strike: Number(m[2]), close: d[m[1] + '_' + m[2] + '_close'], pct: d[k]});\n  }\n  legs.sort((x, y) => x.type.localeCompare(y.type) || x.strike - y.strike);\n  return {team_id, underlying_symbol: 'NIFTY', trade_date: d.date, expiry_date: a.expiry, atm_strike: a.atm,\n    nifty_close: d.nifty_close, nifty_pct: d.nifty_pct, vix_close: d.vix_close, vix_pct: d.vix_pct,\n    crude_symbol: a.crude, crude_close: d.crude_close, crude_pct: d.crude_pct, legs};\n});\nif (!rows.length) throw new Error('No analysis rows to save');\nreturn [{json: {rows}}];"
+      }
+    },
+    {
+      "id": "5b98aa50-3620-4872-b5e0-2931797e0cc9",
+      "name": "Upsert Weekly Analysis",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1980,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://REPLACE_PROJECT_REF.supabase.co/rest/v1/weekly_option_macro?on_conflict=team_id,underlying_symbol,trade_date,expiry_date",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpCustomAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "name": "Prefer",
+              "value": "resolution=merge-duplicates,return=minimal"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={{ JSON.stringify($json.rows) }}",
+        "options": {}
+      },
+      "credentials": {
+        "httpCustomAuth": {
+          "name": "Custom Auth account 2"
+        }
+      }
+    },
+    {
+      "id": "a68a0419-b392-4cac-902c-f4cc513b7423",
+      "name": "Saturday 10:00 IST",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        -660,
+        140
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 0 10 * * 6"
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "active": false,
+  "pinData": {}
+}

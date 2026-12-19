@@ -204,3 +204,52 @@ using (user_id = auth.uid()) with check (user_id = auth.uid());
 -- insert into public.team_memberships(team_id,user_id,role)
 -- values ('<TEAM_UUID>','<AUTH_USER_UUID>','owner');
 -- Add further members with role 'member' or 'viewer'.
+
+-- Daily index candles (backfilled/refreshed by n8n workflow 07)
+create table if not exists public.index_daily_candles (
+  id bigint generated always as identity primary key,
+  team_id uuid not null references public.teams(id) on delete cascade,
+  symbol text not null,
+  instrument_key text not null,
+  trade_date date not null,
+  open_price numeric,
+  high_price numeric,
+  low_price numeric,
+  close_price numeric,
+  volume bigint,
+  provider text not null default 'upstox',
+  ingested_at timestamptz not null default now(),
+  unique (team_id, symbol, trade_date)
+);
+create index if not exists index_daily_candles_team_symbol_date_idx
+  on public.index_daily_candles(team_id, symbol, trade_date desc);
+alter table public.index_daily_candles enable row level security;
+drop policy if exists team_read on public.index_daily_candles;
+create policy team_read on public.index_daily_candles for select to authenticated
+  using (public.is_team_member(team_id));
+grant select, insert, update on public.index_daily_candles to service_role;
+grant select on public.index_daily_candles to authenticated;
+
+-- Weekly Nifty options vs VIX / crude analysis (n8n workflow 08)
+create table if not exists public.weekly_option_macro (
+  id bigint generated always as identity primary key,
+  team_id uuid not null references public.teams(id) on delete cascade,
+  underlying_symbol text not null,
+  trade_date date not null,
+  expiry_date date not null,
+  atm_strike numeric,
+  nifty_close numeric, nifty_pct numeric,
+  vix_close numeric, vix_pct numeric,
+  crude_symbol text, crude_close numeric, crude_pct numeric,
+  legs jsonb not null default '[]'::jsonb,
+  ingested_at timestamptz not null default now(),
+  unique (team_id, underlying_symbol, trade_date, expiry_date)
+);
+create index if not exists weekly_option_macro_team_date_idx
+  on public.weekly_option_macro(team_id, underlying_symbol, trade_date desc);
+alter table public.weekly_option_macro enable row level security;
+drop policy if exists team_read on public.weekly_option_macro;
+create policy team_read on public.weekly_option_macro for select to authenticated
+  using (public.is_team_member(team_id));
+grant select, insert, update on public.weekly_option_macro to service_role;
+grant select on public.weekly_option_macro to authenticated;

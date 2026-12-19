@@ -38,10 +38,10 @@ Upstox API ──> n8n workflows ──> Supabase (Postgres + Auth + RLS) ──
 ### 3. n8n
 Follow `n8n/README.md`. In short:
 1. Create credentials (Custom Auth): Upstox, Supabase service role, OpenAI. Plus Slack for alerts.
-2. Import `00-error-alerts` first, publish it, then import 01–06.
+2. Import `00-error-alerts` first, publish it, then import 01–08.
 3. Fill the `REPLACE_…` placeholders (project ref, team UUID, Slack channel ID).
-4. Set `00` as the error workflow on 01, 02, 04 and 06.
-5. Run 01 and 02 manually once and check rows in Supabase, then publish the schedules.
+4. Set `00` as the error workflow on 01, 02, 04, 06, 07 and 08.
+5. Run 01 and 02 manually once and check rows in Supabase, then publish the schedules. Run 07 and 08 once to backfill the weekly panels, then publish them too.
 6. 03 (FII/DII) needs an official or licensed report source; 05 (WhatsApp) needs an approved Meta template. Both are manual and optional.
 
 All scheduled workflows check Upstox market status first and do nothing when NSE is closed (weekends, holidays, outside 09:15–15:30 IST).

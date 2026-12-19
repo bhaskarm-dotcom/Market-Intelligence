@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useState } from 'react';
 import { supabase } from '@/lib/supabase';
+import WeeklySummary from './WeeklySummary';
 import { Activity, ChartLine, RefreshCw, Users, Layers, LogOut } from 'lucide-react';
 
 type Snapshot = { id:number; symbol:string; last_price:number|null; change_percent:number|null; fetched_at:string };
@@ -48,6 +49,7 @@ export default function Dashboard() {
       </div>
       <div className="panel p-5"><div className="mb-4 flex items-center gap-2"><Activity className="h-5 w-5 text-violet-400"/><h2 className="font-semibold">Latest AI insight</h2></div>{insight?<><p className="leading-7">{insight.summary}</p><p className="mt-4 text-xs muted">{new Date(insight.created_at).toLocaleString('en-IN')}</p></>:<p className="muted text-sm">AI insights will appear after the OpenAI workflow is configured.</p>}</div>
     </section>
+    <WeeklySummary />
     <section className="mt-4 grid gap-4 md:grid-cols-3">
       {[['FII / DII','participant_reports','Published report data'],['Options analytics','option_chain_snapshots','PCR · OI · strikes · expiry'],['Alerts & delivery','market_alerts','Market alerts and WhatsApp logs']].map(([title,table,desc])=><div className="panel p-5" key={title}><div className="mb-2 flex items-center gap-2"><Layers className="h-5 w-5 text-sky-400"/><h3 className="font-semibold">{title}</h3></div><p className="text-sm muted">{desc}</p><p className="mt-4 text-xs muted">Supabase source: {table}</p></div>)}
     </section>

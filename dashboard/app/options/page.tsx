@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { supabase } from '@/lib/supabase';
+import OptionsVsMacro from './OptionsVsMacro';
 import { ArrowLeft, RefreshCw } from 'lucide-react';
 import { BarChart, Bar, XAxis, YAxis, Tooltip, Legend, ResponsiveContainer } from 'recharts';
 
@@ -45,6 +46,8 @@ export default function Options() {
   const i = atm ? rows.indexOf(atm) : 0;
   const view = all ? rows : rows.slice(Math.max(0, i - 12), i + 13);
   const maxOi = Math.max(1, ...view.map(r => Math.max(r.call_oi || 0, r.put_oi || 0)));
+  const top = (oi: 'call_oi' | 'put_oi', prev: 'call_prev_oi' | 'put_prev_oi') =>
+    [...rows].filter(r => r[oi] != null).sort((a, b) => (b[oi] || 0) - (a[oi] || 0)).slice(0, 3).map(r => ({ strike: r.strike_price, oi: r[oi], change: chg(r[oi], r[prev]) }));
   const ageMin = first ? Math.round((Date.now() - new Date(first.fetched_at).getTime()) / 60000) : null;
 
   return <main className="mx-auto max-w-7xl p-5 md:p-8">
@@ -60,6 +63,21 @@ export default function Options() {
       <section className="mb-4 grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
         {[['Spot', fmt(spot)], ['Expiry', first.expiry_date], ['PCR (OI)', fmt(first.pcr, 4)], ['Max pain', fmt(first.max_pain, 0)], ['Snapshot', `${new Date(first.fetched_at).toLocaleString('en-IN')}${ageMin != null && ageMin > 15 ? ` · ${ageMin >= 60 ? Math.round(ageMin / 60) + ' h' : ageMin + ' min'} old` : ''}`]].map(([k, v]) =>
           <div className="panel p-4" key={k}><p className="text-xs muted">{k}</p><p className={`mt-2 ${k === 'Snapshot' ? 'text-sm' : 'text-2xl font-semibold'}`}>{v}</p></div>)}
+      </section>
+      <section className="panel mb-4 p-5">
+        <h2 className="mb-1 font-semibold">Key levels</h2>
+        <p className="mb-4 text-xs muted">Where open interest is concentrated in the latest snapshot. Informational only, not a prediction, trade signal or advice.</p>
+        <div className="grid gap-4 md:grid-cols-3">
+          {([['Highest call OI (often read as resistance)', top('call_oi', 'call_prev_oi'), 'text-rose-400'], ['Highest put OI (often read as support)', top('put_oi', 'put_prev_oi'), 'text-emerald-400']] as const).map(([title, list, c]) =>
+            <div key={title}><p className="mb-2 text-xs muted">{title}</p>
+              {list.map(l => <p key={l.strike} className="flex justify-between border-b border-slate-800 py-1 text-sm"><span className={`font-semibold ${c}`}>{fmt(l.strike, 0)}</span><span>{fmt(l.oi, 0)} <span className={`text-xs ${tone(l.change)}`}>({l.change == null ? '—' : (l.change > 0 ? '+' : '') + fmt(l.change, 0)})</span></span></p>)}
+            </div>)}
+          <div><p className="mb-2 text-xs muted">Summary</p>
+            <p className="flex justify-between border-b border-slate-800 py-1 text-sm"><span>Max pain</span><span className="font-semibold">{fmt(first.max_pain, 0)}</span></p>
+            <p className="flex justify-between border-b border-slate-800 py-1 text-sm"><span>PCR (OI)</span><span className="font-semibold">{fmt(first.pcr, 2)}</span></p>
+            <p className="flex justify-between border-b border-slate-800 py-1 text-sm"><span>Spot vs max pain</span><span className="font-semibold">{spot != null && first.max_pain != null ? (spot - first.max_pain > 0 ? '+' : '') + fmt(spot - first.max_pain, 0) : '—'}</span></p>
+            <p className="mt-2 text-xs muted">Figures in brackets: OI change vs previous day.</p></div>
+        </div>
       </section>
       <section className="panel mb-4 p-5">
         <h2 className="mb-3 font-semibold">Open interest by strike</h2>
@@ -82,5 +100,6 @@ export default function Options() {
         <p className="mt-3 text-xs muted">Source: Upstox option chain via n8n. PCR = total put OI ÷ total call OI. OI chg = OI − previous-day OI. Informational only, not trading advice.</p>
       </section>
     </>}
+    <OptionsVsMacro />
   </main>;
 }
