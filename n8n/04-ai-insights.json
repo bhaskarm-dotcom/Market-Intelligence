@@ -1,0 +1,258 @@
+{
+  "name": "04 - AI Market Insights",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 */5 9-14 * * 1-5"
+            },
+            {
+              "field": "cronExpression",
+              "expression": "0 0 15 * * 1-5"
+            }
+          ]
+        }
+      },
+      "id": "every-5-minutes-ist",
+      "name": "Every 5 Minutes IST",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "team",
+              "name": "team_id",
+              "value": "REPLACE_WITH_TEAM_UUID",
+              "type": "string"
+            },
+            {
+              "id": "sb",
+              "name": "supabase_url",
+              "value": "https://REPLACE_PROJECT_REF.supabase.co",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "configuration",
+      "name": "Configuration",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "url": "={{$json.supabase_url}}/rest/v1/market_snapshots?select=*&team_id=eq.{{$json.team_id}}&order=fetched_at.desc&limit=20",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "apikey",
+              "value": "REPLACE_WITH_SUPABASE_SERVICE_ROLE_KEY"
+            },
+            {
+              "name": "Authorization",
+              "value": "Bearer REPLACE_WITH_SUPABASE_SERVICE_ROLE_KEY"
+            }
+          ]
+        }
+      },
+      "id": "load-recent-market-data",
+      "name": "Load Recent Market Data",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        460,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const rows=$input.first().json;\nif (!Array.isArray(rows) || !rows.length) throw new Error('No recent snapshots available; refusing to generate an insight.');\nreturn [{json:{team_id:$('Configuration').first().json.team_id, evidence:rows, evidence_time:rows[0].fetched_at}}];"
+      },
+      "id": "prepare-evidence",
+      "name": "Prepare Evidence",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        700,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.openai.com/v1/responses",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "Bearer REPLACE_WITH_OPENAI_API_KEY"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={{JSON.stringify({model:'gpt-4.1-mini',input:[{role:'system',content:'You are a cautious market-data summarizer. Use only supplied evidence. Do not invent values, predict guaranteed outcomes, or provide personalized trading advice. Explicitly say when data is incomplete or stale. Return concise JSON with summary, observations, caveats.'},{role:'user',content:JSON.stringify($json.evidence)}]})}}"
+      },
+      "id": "generate-openai-insight",
+      "name": "Generate OpenAI Insight",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        960,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Map the Responses API output_text into your market_insights schema after verifying actual response.\nconst r=$input.first().json;\nconst text=r.output?.flatMap(x=>x.content||[]).find(x=>x.type==='output_text')?.text;\nif (!text) throw new Error('No output_text returned. Inspect OpenAI response and map safely.');\nlet parsed; try { parsed=JSON.parse(text); } catch { parsed={summary:text,observations:[],caveats:['Model output was not valid JSON.']}; }\nreturn [{json:{team_id:$('Configuration').first().json.team_id,scope:'market_overview',summary:parsed.summary ?? 'No summary',observations:parsed.observations ?? [],caveats:parsed.caveats ?? [],model:'gpt-4.1-mini',input_snapshot_at:$('Prepare Evidence').first().json.evidence_time}}];"
+      },
+      "id": "review-output-mapping",
+      "name": "Review Output Mapping",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1200,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{$('Configuration').first().json.supabase_url}}/rest/v1/market_insights",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "apikey",
+              "value": "REPLACE_WITH_SUPABASE_SERVICE_ROLE_KEY"
+            },
+            {
+              "name": "Authorization",
+              "value": "Bearer REPLACE_WITH_SUPABASE_SERVICE_ROLE_KEY"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "name": "Prefer",
+              "value": "return=minimal"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={{JSON.stringify($json)}}"
+      },
+      "id": "save-insight",
+      "name": "Save Insight",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1440,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "Every 5 Minutes IST": {
+      "main": [
+        [
+          {
+            "node": "Configuration",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Configuration": {
+      "main": [
+        [
+          {
+            "node": "Load Recent Market Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Load Recent Market Data": {
+      "main": [
+        [
+          {
+            "node": "Prepare Evidence",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Evidence": {
+      "main": [
+        [
+          {
+            "node": "Generate OpenAI Insight",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Generate OpenAI Insight": {
+      "main": [
+        [
+          {
+            "node": "Review Output Mapping",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Review Output Mapping": {
+      "main": [
+        [
+          {
+            "node": "Save Insight",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Kolkata"
+  },
+  "versionId": "00000000-0000-4000-8000-000000000001",
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

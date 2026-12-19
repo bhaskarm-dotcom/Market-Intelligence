@@ -1,0 +1,215 @@
+{
+  "name": "05 - WhatsApp Notification",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "run-manually-/-execute-workflow",
+      "name": "Run Manually / Execute Workflow",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "team",
+              "name": "team_id",
+              "value": "REPLACE_WITH_TEAM_UUID",
+              "type": "string"
+            },
+            {
+              "id": "phone",
+              "name": "phone_number_id",
+              "value": "REPLACE_WITH_META_PHONE_NUMBER_ID",
+              "type": "string"
+            },
+            {
+              "id": "recipient",
+              "name": "recipient",
+              "value": "REPLACE_WITH_E164_RECIPIENT",
+              "type": "string"
+            },
+            {
+              "id": "version",
+              "name": "graph_version",
+              "value": "vXX.X",
+              "type": "string"
+            },
+            {
+              "id": "template",
+              "name": "template_name",
+              "value": "market_update_v1",
+              "type": "string"
+            },
+            {
+              "id": "lang",
+              "name": "language_code",
+              "value": "en",
+              "type": "string"
+            },
+            {
+              "id": "supa",
+              "name": "supabase_url",
+              "value": "https://REPLACE_PROJECT_REF.supabase.co",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "prepare-message",
+      "name": "Prepare Message",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{'https://graph.facebook.com/'+$json.graph_version+'/'+$json.phone_number_id+'/messages'}}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "Bearer REPLACE_WITH_META_WHATSAPP_ACCESS_TOKEN"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{JSON.stringify({messaging_product:'whatsapp',to:$json.recipient,type:'template',template:{name:$json.template_name,language:{code:$json.language_code},components:[]}})}}",
+        "options": {}
+      },
+      "id": "send-whatsapp-template",
+      "name": "Send WhatsApp Template",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        500,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const r=$input.first().json;\nconst p=$('Prepare Message').first().json;\nif (!r.messages?.[0]?.id) throw new Error('WhatsApp did not return a message id. Check template approval, recipient and Meta response.');\nreturn [{json:{team_id:p.team_id,recipient_masked:p.recipient.replace(/.(?=.{4})/g,'*'),template_name:p.template_name,message_type:'template',provider_message_id:r.messages[0].id,delivery_status:'accepted_by_meta'}}];"
+      },
+      "id": "inspect-delivery-response",
+      "name": "Inspect Delivery Response",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        780,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{$('Prepare Message').first().json.supabase_url}}/rest/v1/whatsapp_delivery_log",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "apikey",
+              "value": "REPLACE_WITH_SUPABASE_SERVICE_ROLE_KEY"
+            },
+            {
+              "name": "Authorization",
+              "value": "Bearer REPLACE_WITH_SUPABASE_SERVICE_ROLE_KEY"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "name": "Prefer",
+              "value": "return=minimal"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={{JSON.stringify($json)}}",
+        "options": {}
+      },
+      "id": "log-delivery",
+      "name": "Log Delivery",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1020,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "Run Manually / Execute Workflow": {
+      "main": [
+        [
+          {
+            "node": "Prepare Message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Message": {
+      "main": [
+        [
+          {
+            "node": "Send WhatsApp Template",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send WhatsApp Template": {
+      "main": [
+        [
+          {
+            "node": "Inspect Delivery Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Inspect Delivery Response": {
+      "main": [
+        [
+          {
+            "node": "Log Delivery",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Kolkata"
+  },
+  "versionId": "00000000-0000-4000-8000-000000000001",
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

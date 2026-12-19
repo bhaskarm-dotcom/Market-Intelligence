@@ -1,0 +1,138 @@
+{
+  "name": "06 - Data Health Monitor",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "*/10 9-15 * * 1-5"
+            }
+          ]
+        }
+      },
+      "id": "every-10-minutes-ist",
+      "name": "Every 10 Minutes IST",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "team",
+              "name": "team_id",
+              "value": "REPLACE_WITH_TEAM_UUID",
+              "type": "string"
+            },
+            {
+              "id": "sb",
+              "name": "supabase_url",
+              "value": "https://REPLACE_PROJECT_REF.supabase.co",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "configuration",
+      "name": "Configuration",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "url": "={{$json.supabase_url}}/rest/v1/market_snapshots?select=fetched_at&team_id=eq.{{$json.team_id}}&order=fetched_at.desc&limit=1",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "apikey",
+              "value": "REPLACE_WITH_SUPABASE_SERVICE_ROLE_KEY"
+            },
+            {
+              "name": "Authorization",
+              "value": "Bearer REPLACE_WITH_SUPABASE_SERVICE_ROLE_KEY"
+            }
+          ]
+        }
+      },
+      "id": "check-latest-snapshot",
+      "name": "Check Latest Snapshot",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        460,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const rows=$input.first().json;\nconst latest=Array.isArray(rows)&&rows[0]?.fetched_at ? new Date(rows[0].fetched_at) : null;\nconst age=latest ? (Date.now()-latest.getTime())/60000 : null;\nreturn [{json:{team_id:$('Configuration').first().json.team_id,health_status:age!==null&&age<=12?'healthy':'stale_or_missing',latest_snapshot:latest?.toISOString()??null,age_minutes:age}}];"
+      },
+      "id": "evaluate-freshness",
+      "name": "Evaluate Freshness",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        700,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "Every 10 Minutes IST": {
+      "main": [
+        [
+          {
+            "node": "Configuration",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Configuration": {
+      "main": [
+        [
+          {
+            "node": "Check Latest Snapshot",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Latest Snapshot": {
+      "main": [
+        [
+          {
+            "node": "Evaluate Freshness",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Kolkata"
+  },
+  "versionId": "00000000-0000-4000-8000-000000000001",
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}
